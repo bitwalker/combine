@@ -25,6 +25,20 @@ defmodule Combine.Parsers.Base do
 
   @doc """
   This parser will fail fatally with the given error message.
+
+  Unlike `fail/2`, a fatal error is not recovered by `many/2`, `many1/2`,
+  `option/2`, `either/3`, `choice/2`, `sep_by/3` or the parsers built on them:
+  it stops the parse and is returned as `{:error, {:fatal, message}}`.
+
+  # Example
+
+      iex> import #{__MODULE__}
+      ...> import Combine.Parsers.Text
+      ...> parser = many(pair_right(char("$"), either(digit(), fatal("expected digit after $"))))
+      ...> Combine.parse("$1$2", parser)
+      [[1, 2]]
+      ...> Combine.parse("$1$x", parser)
+      {:error, {:fatal, "expected digit after $"}}
   """
   @spec fatal(previous_parser, String.t) :: parser
   defparser fatal(%ParserState{status: :ok} = state, message), do: %{state | :status => :error, :error => {:fatal, message}}
@@ -85,6 +99,7 @@ defmodule Combine.Parsers.Base do
   defparser option(%ParserState{status: :ok, results: results} = state, parser) when is_function(parser, 1) do
     case parser.(state) do
       %ParserState{status: :ok} = s -> s
+      %ParserState{status: :error, error: {:fatal, _}} = s -> s
       %ParserState{status: :error}  -> %{state | :results => [nil|results]}
     end
   end
@@ -104,9 +119,11 @@ defmodule Combine.Parsers.Base do
   defparser either(%ParserState{status: :ok} = state, parser1, parser2) do
     case parser1.(state) do
       %ParserState{status: :ok} = s1 -> s1
+      %ParserState{status: :error, error: {:fatal, _}} = s1 -> s1
       %ParserState{error: error1} ->
         case parser2.(state) do
           %ParserState{status: :ok} = s2 -> s2
+          %ParserState{status: :error, error: {:fatal, _}} = s2 -> s2
           %ParserState{error: error2} ->
             %{state | :status => :error, :error => "#{error1}, or: #{error2}"}
         end
@@ -129,6 +146,7 @@ defmodule Combine.Parsers.Base do
   end
   defp try_choice([parser|rest], state, nil),                             do: try_choice(rest, state, parser.(state))
   defp try_choice([_|_], _, %ParserState{status: :ok} = success),         do: success
+  defp try_choice(_, _, %ParserState{status: :error, error: {:fatal, _}} = fatal), do: fatal
   defp try_choice([parser|rest], state, %ParserState{}),                  do: try_choice(rest, state, parser.(state))
   defp try_choice([], _, %ParserState{status: :ok} = success),            do: success
   defp try_choice([], %ParserState{line: line, column: col} = state, _) do
@@ -345,6 +363,8 @@ defmodule Combine.Parsers.Base do
     do: many1_loop(iteration + 1, acc, s, parser.(%{s | :results => rs}), parser)
   defp many1_loop(iteration, acc, _last, %ParserState{status: :ok, results: [h|rs]} = s, parser),
     do: many1_loop(iteration + 1, [h|acc], s, parser.(%{s | :results => rs}), parser)
+  defp many1_loop(_, _acc, _last, %ParserState{status: :error, error: {:fatal, _}} = err, _parser),
+    do: err
   defp many1_loop(_, acc, s, %ParserState{status: :error}, _parser),
     do: {acc, s}
 
@@ -364,6 +384,7 @@ defmodule Combine.Parsers.Base do
   defparser many(%ParserState{status: :ok, results: results} = state, parser) when is_function(parser, 1) do
     case many1(parser).(state) do
       %ParserState{status: :ok} = s -> s
+      %ParserState{status: :error, error: {:fatal, _}} = s -> s
       %ParserState{status: :error} -> %{state | :results => [[] | results]}
     end
   end
@@ -402,6 +423,7 @@ defmodule Combine.Parsers.Base do
     when is_function(parser1, 1) and is_function(parser2, 1) do
       case sep_by1_impl(state, parser1, parser2) do
         %ParserState{status: :ok} = s -> s
+        %ParserState{status: :error, error: {:fatal, _}} = s -> s
         %ParserState{status: :error} -> %{state | :results => [[] | results]}
       end
   end

@@ -35,4 +35,23 @@ defmodule Combine.Parsers.Base.Test do
     parser = if_not(letter(), char())
     assert {:error, "Expected `if_not(predicate_parser, ...)` to fail at line 1, column 1."} = Combine.parse("A", parser)
   end
+
+  test "fatal errors inside many are not recovered" do
+    parser = many(pair_right(char("$"), either(digit(), fatal("expected digit after $"))))
+    assert [[1, 2]] = Combine.parse("$1$2", parser)
+    assert {:error, {:fatal, "expected digit after $"}} = Combine.parse("$1$x", parser)
+    assert {:error, {:fatal, "boom"}} = Combine.parse("abc", many(fatal("boom")))
+  end
+
+  test "fatal errors are not recovered by option, either, choice or sep_by" do
+    assert {:error, {:fatal, "boom"}} = Combine.parse("abc", option(fatal("boom")))
+    assert {:error, {:fatal, "boom"}} = Combine.parse("abc", either(fatal("boom"), word()))
+    assert {:error, {:fatal, "boom"}} = Combine.parse("abc", either(digit(), fatal("boom")))
+    assert {:error, {:fatal, "boom"}} = Combine.parse("abc", choice([digit(), fatal("boom"), word()]))
+    assert {:error, {:fatal, "boom"}} = Combine.parse("abc", sep_by(fatal("boom"), char(",")))
+  end
+
+  test "non-fatal errors inside many are still recovered" do
+    assert [[]] = Combine.parse("abc", many(fail("boom")))
+  end
 end
