@@ -147,7 +147,7 @@ defmodule Combine.Parsers.Text do
   defparser upper(%ParserState{status: :ok, line: line, column: col, input: <<cp::utf8, rest::binary>>, results: results} = state) do
     cstr = <<cp::utf8>>
     cond do
-      cstr == String.upcase(cstr) -> %{state | :column => col + 1, :input => rest, :results => [cstr|results]}
+      cstr == String.upcase(cstr) and (cstr != String.downcase(cstr) or cstr =~ ~r/\p{Lu}/u) -> %{state | :column => col + 1, :input => rest, :results => [cstr|results]}
       true -> %{state | :status => :error, :error => "Expected upper case character but found `#{cstr}` at line #{line}, column #{col + 1}."}
     end
   end
@@ -170,7 +170,7 @@ defmodule Combine.Parsers.Text do
   defparser lower(%ParserState{status: :ok, line: line, column: col, input: <<cp::utf8, rest::binary>>, results: results} = state) do
     cstr = <<cp::utf8>>
     cond do
-      cstr == String.downcase(cstr) -> %{state | :column => col + 1, :input => rest, :results => [cstr|results]}
+      cstr == String.downcase(cstr) and (cstr != String.upcase(cstr) or cstr =~ ~r/\p{Ll}/u) -> %{state | :column => col + 1, :input => rest, :results => [cstr|results]}
       true -> %{state | :status => :error, :error => "Expected lower case character but found `#{cstr}` at line #{line}, column #{col + 1}."}
     end
   end

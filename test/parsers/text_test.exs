@@ -24,4 +24,14 @@ defmodule Combine.Parsers.Text.Test do
     {:error, msg} = Combine.parse(input, string_parser)
     assert msg =~ expected_col
   end
+
+  test "upper and lower reject characters without case" do
+    for c <- ["[", "1", " "] do
+      assert {:error, "Expected upper case character but found `#{c}` at line 1, column 1."} == Combine.parse(c, upper())
+      assert {:error, "Expected lower case character but found `#{c}` at line 1, column 1."} == Combine.parse(c, lower())
+    end
+
+    for c <- ["A", "É", "ℝ"], do: assert [c] == Combine.parse(c, upper())
+    for c <- ["a", "é", "ĸ"], do: assert [c] == Combine.parse(c, lower())
+  end
 end
