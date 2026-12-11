@@ -60,6 +60,30 @@ end
 
 ```
 
+### Recursive grammars
+
+Parsers are built eagerly, so a parser that refers to itself directly, like
+`many(parens())` inside `parens/0`, recurses forever while it is being built.
+Since any function that takes a parser state is a parser, you can defer building
+the recursive part by wrapping it in a closure:
+
+```elixir
+defmodule Parens do
+  use Combine
+
+  def parse(str), do: Combine.parse(str, parens())
+
+  defp parens do
+    sequence([char("("), many(fn state -> parens().(state) end), char(")")])
+  end
+end
+
+...> Parens.parse("(())")
+[["(", [["(", [], ")"]], ")"]]
+...> Parens.parse("(()")
+{:error, "Expected `)`, but hit end of input."}
+```
+
 ## Why Combine vs ExParsec?
 
 Combine is a superset of ExParsec's API for the most part and it's performance is significantly
